@@ -1,0 +1,14 @@
+_commit: v0.4.0
+_src_path: https://github.com/Victor02091/template_python_project
+add_ci: false
+add_docker: false
+add_pre_commit: true
+add_type_checking: true
+author_email: antoine.fleurentin@mpdata.fr
+author_name: Antoine Fleurentin
+description: A new Python project.
+install_dependencies: false
+project_name: Chat Multi Agents Rag
+project_slug: chat_multi_agents_rag
+python_version: '3.13'
+type_checker: ty
