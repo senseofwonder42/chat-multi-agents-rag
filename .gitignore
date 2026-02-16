@@ -208,3 +208,6 @@ __marimo__/
 
 # Catboost
 catboost_info/
+
+# Chainlit
+.chainlit/

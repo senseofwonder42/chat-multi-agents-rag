@@ -1,36 +1,67 @@
-import logging
+"""Loguru-based logging configuration.
+
+Replaces stdlib ``logging`` with Loguru for structured, coloured output
+in the terminal and optional JSON sinks for production environments.
+
+Usage::
+
+    from chat_multi_agents_rag.core.logging import setup_logging, logger
+
+    setup_logging(log_level="DEBUG")
+    logger.info("Application started", agent="supervisor")
+"""
+
 import sys
-from typing import Literal
 
-LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+from loguru import logger as _loguru_logger
+
+from chat_multi_agents_rag.core.types import LogLevel
+
+# Re-export the global logger so every module does:
+#   from chat_multi_agents_rag.core.logging import logger
+logger = _loguru_logger
 
 
-def setup_logging(log_level: LogLevel = "INFO") -> logging.Logger:
+def setup_logging(
+    log_level: LogLevel = "INFO",
+    *,
+    json_logs: bool = False,
+) -> None:
+    """Configure Loguru sinks.
+
+    Call this **once** at application startup.
+
+    Args:
+        log_level: Minimum severity to emit.
+        json_logs: If True, emit structured JSON to stdout
+            (useful for Docker / production).
     """
-    Configures the root logger to print to stdout.
-    Call this ONCE at the start of your program.
-    """
-    logger = logging.getLogger()
+    # Remove default Loguru handler to avoid duplicates on re-init.
+    logger.remove()
 
-    # 1. Set the Global Log Level
-    logger.setLevel(log_level.upper())
+    # ── Stdout sink (always active) ──────────────────────────────
+    if json_logs:
+        logger.add(
+            sys.stdout,
+            level=log_level,
+            serialize=True,  # JSON output
+        )
+    else:
+        logger.add(
+            sys.stdout,
+            level=log_level,
+            format=(
+                "<green>{time:YYYY-MM-DD HH:mm:ss}</green> | "
+                "<level>{level: <8}</level> | "
+                "<cyan>{name}</cyan>:<cyan>{function}</cyan>:"
+                "<cyan>{line}</cyan> — "
+                "<level>{message}</level>"
+            ),
+            colorize=True,
+        )
 
-    # 2. Configure Output (Stdout)
-    # We use stdout so logs appear in Docker/Kubernetes logs automatically
-    handler = logging.StreamHandler(sys.stdout)
-
-    # 3. Define Format
-    formatter = logging.Formatter(
-        "[%(asctime)s] %(levelname)s in %(name)s: %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
+    logger.info(
+        "Logging initialised (level={level}, json={json})",
+        level=log_level,
+        json=json_logs,
     )
-    handler.setFormatter(formatter)
-
-    # 4. Avoid Duplicates
-    # If this function is called twice, clear the old handler first
-    if logger.hasHandlers():
-        logger.handlers.clear()
-
-    logger.addHandler(handler)
-
-    return logger
