@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""  # LANGFUSE_PUBLIC_KEY
     langfuse_secret_key: str = ""  # LANGFUSE_SECRET_KEY
 
+    # ── Storage ─────────────────────────────────────────────────────
+    data_dir: str = ".data"  # DATA_DIR — folder for conversations.db
+
     # ── Tavily Web Search ───────────────────────────────────────────
     tavily_api_key: str = ""  # TAVILY_API_KEY
 

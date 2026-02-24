@@ -45,3 +45,4 @@ class GlobalState(TypedDict, total=False):
     agent_contexts: dict[str, list[Any]]
     final_answer: str
     active_agents: dict[str, bool]
+    pending_code: list[dict[str, str]]

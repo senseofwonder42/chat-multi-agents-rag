@@ -3,8 +3,13 @@
 The coder agent generates, explains, and debugs code across multiple
 programming languages.  It uses the LLM directly (no external tools)
 with a specialised system prompt.
+
+After generating a response, it extracts any fenced Python code blocks
+and stores them in ``state["pending_code"]`` so the downstream
+``code_executor`` node can review and execute them.
 """
 
+import re
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -39,6 +44,39 @@ Guidelines:
 Respond in a structured, helpful manner.  Use markdown code blocks
 with the appropriate language tag.
 """
+
+# ── Code extraction ──────────────────────────────────────────────────
+
+_CODE_BLOCK_RE = re.compile(
+    r"```(\w*)\n(.*?)```",
+    re.DOTALL,
+)
+
+
+def extract_code_blocks(
+    content: str,
+) -> list[dict[str, str]]:
+    """Extract fenced code blocks from markdown content.
+
+    Args:
+        content: Markdown text potentially containing fenced code
+            blocks.
+
+    Returns:
+        List of dicts with ``language`` and ``code`` keys.
+    """
+    blocks: list[dict[str, str]] = []
+    for match in _CODE_BLOCK_RE.finditer(content):
+        language = match.group(1) or "text"
+        code = match.group(2).strip()
+        if code:
+            blocks.append(
+                {"language": language, "code": code},
+            )
+    return blocks
+
+
+# ── Node factory ─────────────────────────────────────────────────────
 
 
 def create_coder_node(
@@ -78,7 +116,6 @@ def create_coder_node(
         if global_msgs:
             last_msg = global_msgs[-1]
             if not isinstance(last_msg, HumanMessage):
-                # Wrap in a HumanMessage with the content
                 messages.append(
                     HumanMessage(
                         content=getattr(last_msg, "content", ""),
@@ -110,6 +147,20 @@ def create_coder_node(
 
         assert response is not None
 
+        # Extract code blocks for potential execution
+        code_blocks = extract_code_blocks(response.content)
+        python_blocks = [
+            b for b in code_blocks
+            if b["language"].lower() in ("python", "py")
+        ]
+
+        if python_blocks:
+            logger.info(
+                "[coder] Extracted {} Python code block(s) "
+                "for potential execution",
+                len(python_blocks),
+            )
+
         # Update agent context
         agent_contexts = dict(
             state.get("agent_contexts", {}),
@@ -131,6 +182,7 @@ def create_coder_node(
             "messages": [response],
             "agent_contexts": agent_contexts,
             "agents_used": agents_used,
+            "pending_code": python_blocks,
         }
 
     return coder_node

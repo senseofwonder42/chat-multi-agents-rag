@@ -13,7 +13,6 @@ from typing import Any
 from langchain_core.messages import (
     AIMessage,
     BaseMessage,
-    HumanMessage,
     SystemMessage,
 )
 from pydantic import BaseModel, Field
