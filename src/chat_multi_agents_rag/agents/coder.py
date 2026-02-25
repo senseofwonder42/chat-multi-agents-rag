@@ -22,28 +22,7 @@ from chat_multi_agents_rag.core.constants import (
 from chat_multi_agents_rag.core.logging import logger
 from chat_multi_agents_rag.llm.provider import get_llm
 
-CODER_SYSTEM_PROMPT = """\
-You are an expert software engineer and coding assistant.
-
-Your capabilities:
-- Generate clean, well-documented code in any programming language
-- Debug and fix code issues with clear explanations
-- Provide code reviews and optimisation suggestions
-- Explain complex algorithms and design patterns
-- Write unit tests and documentation
-
-Guidelines:
-- Always use proper code formatting with language-specific syntax
-  highlighting
-- Explain your reasoning before writing code
-- Include comments in your code for clarity
-- If the request is ambiguous, ask for clarification
-- Suggest best practices and potential improvements
-- When debugging, explain the root cause before the fix
-
-Respond in a structured, helpful manner.  Use markdown code blocks
-with the appropriate language tag.
-"""
+from chat_multi_agents_rag.prompts.loader import load_prompt
 
 # ── Code extraction ──────────────────────────────────────────────────
 
@@ -99,8 +78,9 @@ def create_coder_node(
         logger.info("[coder] Invoked")
 
         # Build isolated context
+        system_prompt = load_prompt("coder_system.jinja")
         messages: list[Any] = [
-            SystemMessage(content=CODER_SYSTEM_PROMPT),
+            SystemMessage(content=system_prompt),
         ]
 
         # Add agent's own history (last 6 messages)

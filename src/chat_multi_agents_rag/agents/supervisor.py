@@ -55,6 +55,8 @@ class SupervisorDecision(BaseModel):
     )
 
 
+from chat_multi_agents_rag.prompts.loader import load_prompt
+
 def _build_supervisor_prompt(
     active_agents: dict[str, bool],
     *,
@@ -94,44 +96,12 @@ def _build_supervisor_prompt(
     agents_list = "\n".join(agent_descriptions)
     agent_names = ", ".join(enabled)
 
-    prompt = f"""\
-You are a supervisor coordinating a team of specialist agents.
-
-Available agents:
-{agents_list}
-
-Your job:
-1. Analyse the user's query and conversation history
-2. Decide which agent should handle the current request
-3. If an agent has already responded and the task is complete, \
-return FINISH
-
-Rules:
-- Route coding/programming questions to **coder**
-- Route web search / current events / factual questions to \
-**web_search**
-- Route document / file analysis questions to **rag**
-- If no agent is suitable or the task is done, return **FINISH**
-- Do NOT call FINISH as a tool — it is a routing decision
-- You must choose exactly one of: {agent_names}, FINISH
-- Consider what agents have already been used to avoid redundancy
-- If an agent just gave a good answer, route to FINISH
-"""
-
-    if json_mode:
-        prompt += f"""
-You MUST respond with ONLY a JSON object, no other text.
-The JSON must have exactly these two fields:
-- "next_agent": one of {agent_names}, FINISH
-- "reasoning": brief explanation of your choice
-
-Example response:
-{{"next_agent": "coder", "reasoning": "The user asked a coding question"}}
-"""
-    else:
-        prompt += "\nRespond with your decision in the structured format.\n"
-
-    return prompt
+    return load_prompt(
+        "supervisor_system.jinja",
+        agents_list=agents_list,
+        agent_names=agent_names,
+        json_mode=json_mode
+    )
 
 
 def _parse_decision_from_text(

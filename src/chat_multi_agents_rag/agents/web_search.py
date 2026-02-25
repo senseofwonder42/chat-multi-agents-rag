@@ -18,21 +18,7 @@ from chat_multi_agents_rag.core.constants import (
 from chat_multi_agents_rag.core.logging import logger
 from chat_multi_agents_rag.llm.provider import get_llm
 
-WEB_SEARCH_SYSTEM_PROMPT = """\
-You are a web research assistant.  You have access to a web search tool
-that returns recent, factual results from the internet.
-
-Guidelines:
-- Use the search tool to find up-to-date information
-- Synthesise information from multiple results into a coherent answer
-- Always cite your sources with URLs
-- If results are ambiguous, present multiple viewpoints
-- Clearly distinguish facts from your own analysis
-- If the search returns no useful results, say so honestly
-
-Format citations as markdown links: [Source Title](url)
-"""
-
+from chat_multi_agents_rag.prompts.loader import load_prompt
 
 def _get_search_tool() -> Any:
     """Lazily create the Tavily search tool.
@@ -81,6 +67,8 @@ def create_web_search_node(
     """
     llm = get_llm(**llm_kwargs)
     search_tool = _get_search_tool()
+    
+    system_prompt = load_prompt("web_search_system.jinja")
 
     # If we have the tool, build a tool-calling ReAct agent
     react_agent: Any = None
@@ -91,7 +79,7 @@ def create_web_search_node(
             react_agent = create_react_agent(
                 llm,
                 tools=[search_tool],
-                prompt=WEB_SEARCH_SYSTEM_PROMPT,
+                prompt=system_prompt,
             )
         except Exception:
             logger.warning(
@@ -147,7 +135,7 @@ def create_web_search_node(
                         [
                             SystemMessage(
                                 content=(
-                                    WEB_SEARCH_SYSTEM_PROMPT
+                                    system_prompt
                                     + "\n\nNote: Web search tool is "
                                     "not configured. Answer based on "
                                     "your training data and clearly "

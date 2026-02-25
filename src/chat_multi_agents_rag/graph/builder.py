@@ -150,7 +150,7 @@ def build_graph(
         conditional_map[AGENT_WEB_SEARCH] = AGENT_WEB_SEARCH
 
     if active_agents.get(AGENT_RAG, False):
-        graph.add_node(AGENT_RAG, create_rag_node())
+        graph.add_node(AGENT_RAG, create_rag_node(llm))
         graph.add_edge(AGENT_RAG, "supervisor")
         conditional_map[AGENT_RAG] = AGENT_RAG
 
