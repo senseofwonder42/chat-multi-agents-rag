@@ -15,6 +15,7 @@ Usage::
     convos = store.list_conversations()
 """
 
+import contextlib
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -74,13 +75,21 @@ class ConversationStore:
             )
         logger.debug("Conversation DB initialised at {}", self.db_path)
 
-    def _connect(self) -> sqlite3.Connection:
-        """Return a new connection with WAL mode and FK support."""
-        conn = sqlite3.connect(str(self.db_path))
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA foreign_keys=ON")
-        conn.row_factory = sqlite3.Row
-        return conn
+    @contextlib.contextmanager
+    def _connect(self):
+        """Yield a new managed connection with WAL/FK support."""
+        conn = sqlite3.connect(
+            str(self.db_path),
+            timeout=10.0,
+        )
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.row_factory = sqlite3.Row
+            with conn:  # Automatically commits on success, rolls back on error
+                yield conn
+        finally:
+            conn.close()
 
     # ── Conversations CRUD ───────────────────────────────────────────
 

@@ -18,8 +18,12 @@ import uuid
 from typing import Any
 
 import chainlit as cl
+from chainlit.types import ThreadDict
 from langchain_core.messages import HumanMessage
 
+from chat_multi_agents_rag.core.chainlit_data_layer import (
+    SQLiteDataLayer,
+)
 from chat_multi_agents_rag.core.config import settings
 from chat_multi_agents_rag.core.constants import (
     AGENT_CODE_EXECUTOR,
@@ -44,6 +48,29 @@ setup_logging(log_level=settings.log_level)
 
 # Shared conversation store (SQLite, one per process)
 _conversation_store = ConversationStore()
+
+# ── Register Chainlit data layer (enables sidebar) ──────────────────
+cl_data_layer = SQLiteDataLayer()
+cl.data._data_layer = cl_data_layer
+
+
+# ── Authentication (required for sidebar) ───────────────────────────
+
+
+@cl.password_auth_callback
+def auth_callback(
+    username: str,
+    password: str,   # noqa: ARG001
+) -> cl.User | None:
+    """Simple auth — accepts any username/password.
+
+    Override this with real authentication as needed.
+    """
+    return cl.User(
+        identifier=username,
+        display_name=username,
+        metadata={"provider": "credentials"},
+    )
 
 
 # ── Chat settings definition ────────────────────────────────────────
@@ -113,26 +140,7 @@ async def _send_agent_toggles() -> None:
     ).send()
 
 
-async def _send_conversation_actions() -> None:
-    """Send conversation management buttons."""
-    actions = [
-        cl.Action(
-            name="new_conversation",
-            label="📝 Nouvelle conversation",
-            description="Start a new conversation",
-            payload={"action": "new"},
-        ),
-        cl.Action(
-            name="load_conversation",
-            label="📂 Charger une conversation",
-            description="Load a past conversation",
-            payload={"action": "load"},
-        ),
-    ]
-    await cl.Message(
-        content="**Conversations**",
-        actions=actions,
-    ).send()
+
 
 
 def _build_graph_for_session() -> Any:
@@ -209,13 +217,6 @@ async def on_chat_start() -> None:
     # Build graph
     _build_graph_for_session()
 
-    # Create conversation in SQLite
-    _conversation_store.create_conversation(
-        thread_id=thread_id,
-        title="",
-        metadata={"model": settings.default_model},
-    )
-
     # Show settings
     await cl.ChatSettings(CHAT_SETTINGS).send()
 
@@ -232,13 +233,13 @@ async def on_chat_start() -> None:
             "document retrieval *(coming soon)*\n\n"
             "💬 This is a **conversation** — you can give follow-up "
             "instructions on any response!\n\n"
+            "📂 Use the **sidebar** to browse past conversations.\n"
             "Use the toggles below to enable/disable agents, "
             "or adjust settings in the ⚙️ panel."
         ),
     ).send()
 
-    # Send controls
-    await _send_conversation_actions()
+    # Send agent controls
     await _send_agent_toggles()
 
     logger.info(
@@ -246,6 +247,51 @@ async def on_chat_start() -> None:
         session_id,
         thread_id,
     )
+
+
+@cl.on_chat_resume
+async def on_chat_resume(thread: ThreadDict) -> None:
+    """Invoked when the user clicks a past conversation in the sidebar.
+
+    Restores the session state and builds the graph checkpointer
+    so the conversation can continue.
+    """
+    session_id = str(uuid.uuid4())
+    thread_id = thread["id"]
+    user_id = thread.get("userId", "default")
+
+    # Default settings (you might want to load these from thread metadata)
+    active_agents: dict[str, bool] = {
+        name: True for name in ALL_AGENTS
+    }
+
+    cl.user_session.set("session_id", session_id)
+    cl.user_session.set("thread_id", thread_id)
+    cl.user_session.set("user_id", user_id)
+    cl.user_session.set("active_agents", active_agents)
+    cl.user_session.set("model", settings.default_model)
+    cl.user_session.set(
+        "temperature", settings.default_temperature,
+    )
+    cl.user_session.set(
+        "max_tokens", settings.default_max_tokens,
+    )
+    cl.user_session.set(
+        "langfuse_enabled", settings.langfuse_enabled,
+    )
+    # Count existing messages for turn tracking
+    cl.user_session.set("message_count", len(thread.get("steps", [])))
+
+    # Rebuild graph checkpointer
+    _build_graph_for_session()
+
+    logger.info(
+        "Chat resumed from sidebar (session={}, thread={})",
+        session_id,
+        thread_id,
+    )
+
+    await _send_agent_toggles()
 
 
 @cl.on_settings_update
@@ -478,18 +524,22 @@ async def on_message(message: cl.Message) -> None:
     )
 
     # Save user message to DB
+    if message_count == 0:
+        # Create conversation in DB right before saving the first message
+        title = message.content[:60].strip()
+        if len(message.content) > 60:
+            title += "…"
+        _conversation_store.create_conversation(
+            thread_id=thread_id,
+            title=title,
+            metadata={"model": model},
+        )
+
     _conversation_store.save_message(
         thread_id=thread_id,
         role="human",
         content=message.content,
     )
-
-    # Auto-generate title from first message
-    if message_count == 0:
-        title = message.content[:60].strip()
-        if len(message.content) > 60:
-            title += "…"
-        _conversation_store.update_title(thread_id, title)
 
     # Get or rebuild graph
     graph = cl.user_session.get("graph")
