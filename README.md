@@ -14,7 +14,7 @@ User ↔ Chainlit UI ↔ LangGraph Supervisor ↔ Specialist Agents
 - **Supervisor** — analyses intent, routes to the right agent, aggregates results
 - **Coder** — code generation, debugging, review (direct LLM)
 - **Web Search** — real-time Tavily search with citations (ReAct agent)
-- **RAG** — placeholder for Docling + Qwen VL document pipeline
+- **RAG** — Document retrieval and analysis using Docling, Jina Embeddings, and PGVector
 
 ## 🛠️ Setup
 
@@ -58,7 +58,21 @@ Set `LLM_PROVIDER` in `.env`:
 | `openai` | `OPENAI_API_KEY` | Direct OpenAI access |
 | `azure` | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` | Enterprise Azure |
 
-### 3. Install pre-commit hooks
+### 3. Setup RAG Vector Database (Optional)
+
+The RAG Agent uses PGVector, Docling and Jina Embeddings to retrieve documents.
+
+1. Start the PGVector database:
+```bash
+docker-compose up -d
+```
+2. Put PDFs, DOCX, or Markdown files inside a `data/` folder at the root of the project.
+3. Ingest documents into the PGVector database:
+```bash
+uv run python src/chat_multi_agents_rag/create_rag_db.py --dir ./data
+```
+
+### 4. Install pre-commit hooks
 
 ```bash
 uv run pre-commit install
@@ -166,6 +180,7 @@ uv run ty check
 src/chat_multi_agents_rag/
 ├── app.py                  # Chainlit entry point
 ├── main.py                 # CLI entry point
+├── create_rag_db.py        # RAG database ingestion script
 ├── core/
 │   ├── config.py           # Settings (all env vars)
 │   ├── constants.py        # Agent names, limits
@@ -177,7 +192,7 @@ src/chat_multi_agents_rag/
 │   ├── base.py             # Middleware, factories
 │   ├── coder.py            # Coder agent
 │   ├── web_search.py       # Web Search agent
-│   ├── rag.py              # RAG placeholder
+│   ├── rag.py              # RAG agent (PGVector integration)
 │   └── supervisor.py       # Supervisor node
 ├── graph/
 │   └── builder.py          # StateGraph construction
