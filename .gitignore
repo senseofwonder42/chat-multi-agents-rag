@@ -211,3 +211,6 @@ catboost_info/
 
 # Chainlit
 .chainlit/
+
+# Application data (conversations DB)
+.data/
